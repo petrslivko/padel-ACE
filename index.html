@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101815">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Padel turnaj">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Padelový turnaj</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #101815; --panel: #19231f; --panel-2: #22302a; --line: #334139;
+      --text: #f1f5ee; --muted: #a0afa5; --green: #c8f169; --green-dark: #23351a; --ink: #17200f;
+      --orange: #ffb978; --danger: #ff8e83;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; background: var(--bg); color: var(--text); font-size: 18px; line-height: 1.4; }
+    button, input, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    button:disabled { opacity: .4; cursor: default; }
+    :focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+    h1, h2, h3, p { margin: 0; }
+    .shell { max-width: 680px; margin: 0 auto; padding: calc(18px + env(safe-area-inset-top)) 16px 120px; }
+    header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+    .mark { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 14px; background: var(--green); color: var(--ink); font-size: 28px; font-weight: 900; }
+    .eyebrow { color: var(--green); font-size: 13px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { font-size: 30px; line-height: 1.1; letter-spacing: -.03em; }
+    h2 { margin: 26px 0 10px; font-size: 21px; }
+    .muted { color: var(--muted); font-size: 16px; }
+    .hidden { display: none !important; }
+
+    .formats { display: grid; gap: 10px; }
+    .format { display: block; width: 100%; padding: 14px 16px; border: 2px solid var(--line); border-radius: 16px; background: var(--panel); text-align: left; }
+    .format strong { display: flex; justify-content: space-between; gap: 10px; font-size: 19px; }
+    .format small { font-size: 14px; font-weight: 600; color: var(--muted); }
+    .format span { display: block; margin-top: 3px; color: var(--muted); font-size: 16px; }
+    .format[aria-pressed="true"] { border-color: var(--green); background: var(--green-dark); }
+
+    .line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .stepper { display: flex; align-items: center; gap: 6px; }
+    .stepper button { width: 46px; height: 46px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); font-size: 24px; font-weight: 700; }
+    .stepper b { min-width: 44px; text-align: center; font-size: 24px; }
+    .names { display: grid; gap: 8px; margin-top: 12px; }
+    .name-row { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; gap: 8px; }
+    .name-row.pair { grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr); }
+    .name-row > b { color: var(--green); text-align: right; font-size: 16px; }
+    input[type="text"], input[type="number"], textarea { width: 100%; min-height: 46px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: #111a16; }
+    textarea { min-height: 170px; resize: vertical; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chips button { min-width: 58px; min-height: 46px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); font-weight: 700; }
+    .chips button[aria-pressed="true"] { border-color: var(--green); background: var(--green); color: var(--ink); }
+    .chips input { width: 100px; text-align: center; border-radius: 999px; }
+    .summary { margin-top: 24px; padding: 14px 16px; border-radius: 16px; background: var(--panel); }
+    .error { margin-top: 10px; color: var(--danger); }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-2); font-weight: 800; }
+    .btn.primary { border-color: var(--green); background: var(--green); color: var(--ink); }
+    .btn.danger { border-color: #704440; color: #ffc0b8; background: transparent; }
+    .btn.wide { width: 100%; }
+    .stack { display: grid; gap: 10px; margin-top: 14px; }
+    .bottom { position: fixed; inset: auto 0 0; z-index: 2; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg) 30%); }
+    .bottom .btn { display: flex; width: 100%; max-width: 648px; margin: 0 auto; min-height: 54px; font-size: 19px; }
+
+    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 16px; padding: 4px; border-radius: 14px; background: var(--panel); }
+    .tabs button { min-height: 42px; border: 0; border-radius: 11px; background: none; color: var(--muted); font-weight: 700; }
+    .tabs button[aria-selected="true"] { background: var(--panel-2); color: var(--text); }
+    .pills { display: flex; gap: 6px; margin: 0 -16px 14px; padding: 4px 16px; overflow-x: auto; }
+    .pills button { flex: none; width: 44px; height: 44px; border: 2px solid var(--line); border-radius: 50%; background: none; color: var(--muted); font-weight: 800; }
+    .pills .done { border-color: transparent; background: var(--green-dark); color: var(--green); }
+    .pills [aria-current="true"] { border-color: var(--green); color: var(--text); }
+    .round-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+    .round-head h2 { margin: 0; font-size: 24px; }
+    .match { margin-bottom: 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); overflow: hidden; }
+    .court { display: flex; justify-content: space-between; padding: 8px 16px; background: var(--panel-2); color: var(--muted); font-size: 14px; font-weight: 700; }
+    .court .ok { color: var(--green); }
+    .side { display: grid; grid-template-columns: minmax(0, 1fr) 76px; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; }
+    .side + .side { border-top: 1px solid var(--line); }
+    .side.win .who { font-weight: 800; }
+    .who span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .score { height: 56px; border: 2px solid var(--line); border-radius: 14px; background: #111a16; font-size: 27px; font-weight: 800; }
+    .side.win .score { border-color: var(--green); background: var(--green); color: var(--ink); }
+    .note { margin-bottom: 12px; padding: 11px 14px; border-radius: 14px; background: var(--green-dark); font-size: 16px; }
+    .note.warn { background: #3a2c1b; color: #ffe0c2; }
+
+    .podium { display: grid; gap: 8px; margin-bottom: 16px; }
+    .podium div { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 16px; background: var(--panel); }
+    .podium .first { padding: 16px; background: var(--green); color: var(--ink); font-size: 23px; font-weight: 800; }
+    .podium span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .table { border-radius: 16px; background: var(--panel); overflow: hidden; }
+    table { width: 100%; border-collapse: collapse; }
+    th { padding: 10px 6px; color: var(--muted); font-size: 13px; }
+    td { padding: 10px 6px; border-top: 1px solid var(--line); text-align: center; }
+    th:nth-child(2), td:nth-child(2) { width: 100%; text-align: left; overflow-wrap: anywhere; }
+    td:nth-child(1) { min-width: 40px; color: var(--muted); font-weight: 800; }
+    td:last-child { padding-right: 14px; color: var(--green); font-weight: 800; white-space: nowrap; }
+    th:last-child { padding-right: 14px; }
+    tr.lead td:nth-child(1) { color: var(--green); }
+    .legend { margin-top: 10px; color: var(--muted); font-size: 15px; }
+
+    .sheet { position: fixed; inset: 0; z-index: 5; display: flex; align-items: flex-end; justify-content: center; background: rgba(0, 0, 0, .6); }
+    .sheet > div { width: 100%; max-width: 680px; max-height: 88vh; overflow-y: auto; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; background: var(--panel); }
+    .sheet h2 { margin: 0 0 4px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 8px; margin: 14px 0; }
+    .grid button { min-height: 52px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); font-size: 20px; font-weight: 700; }
+    .grid button[aria-pressed="true"] { background: var(--green); color: var(--ink); }
+    .toast { position: fixed; left: 50%; bottom: 90px; z-index: 9; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 12px 16px; border-radius: 14px; background: #f1f5ee; color: #17200f; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div class="mark" aria-hidden="true">P</div>
+      <div><p class="eyebrow">Padelový turnaj</p><h1 id="title" class="hidden"></h1></div>
+    </header>
+    <main id="app"></main>
+  </div>
+  <div id="sheet"></div>
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <script>
+  (function () {
+    "use strict";
+    const KEY = "padel-turnaj-formaty-v1";
+    const $ = (id) => document.getElementById(id);
+    const range = (n) => Array.from({ length: n }, (_, i) => i);
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const plural = (n, one, few, many) => n + " " + (n === 1 ? one : n >= 2 && n <= 4 ? few : many);
+
+    /* ---------- formáty a rozlosování ---------- */
+
+    // Hráč (nebo u pevných dvojic celá dvojice) je „jednotka“ s číslem. Zápas: { a: [jednotky], b: [jednotky], s: body strany a }.
+    // counts = povolené počty jednotek; fixed = všechna kola se losují předem; jinak každé kolo podle výsledků.
+    const FORMATS = {
+      americano: { name: "Americano", tag: "4–12 nebo 16 hráčů", text: "V každém kole nový spoluhráč. Všechna kola jsou vylosovaná předem.",
+        counts: [4, 5, 6, 7, 8, 9, 10, 11, 12, 16], start: 8, fixed: true },
+      mexicano: { name: "Mexicano", tag: "4, 8, 12, 16 hráčů", text: "Vyrovnané zápasy: nejlepší čtyři na kurtu 1, další čtyři na kurtu 2 atd.",
+        counts: [4, 8, 12, 16], start: 8 },
+      teamAmericano: { name: "Team Americano", tag: "3–8 pevných dvojic", text: "Pevné dvojice, každá se utká s každou.",
+        counts: [3, 4, 5, 6, 7, 8], start: 4, pairs: true, fixed: true },
+      teamMexicano: { name: "Team Mexicano", tag: "4, 6, 8 pevných dvojic", text: "Pevné dvojice, soupeře určuje pořadí: 1. proti 2., 3. proti 4. atd.",
+        counts: [4, 6, 8], start: 4, pairs: true },
+      king: { name: "King of the Court", tag: "3–8 pevných dvojic", text: "Vítězové postupují o kurt výš, poražení o kurt níž. Cílem je udržet se na kurtu 1.",
+        counts: [3, 4, 5, 6, 7, 8], start: 4, pairs: true, king: true }
+    };
+
+    // Rozpis Americana: čtveřice čísel je kurt, v každém dalším kole se čísla posunou o 1 (modulo počet kol);
+    // číslo rovné počtu kol se neposouvá. Nikdo nehraje dvakrát se stejným spoluhráčem a všichni mají stejně zápasů.
+    const PLANS = {
+      4: [3, [3, 2, 1, 0]],
+      5: [5, [3, 0, 1, 2]],
+      6: [6, [2, 3, 5, 1]],
+      7: [7, [3, 4, 6, 1]],
+      8: [7, [4, 1, 2, 7, 6, 0, 5, 3]],
+      9: [9, [6, 5, 8, 3, 7, 1, 0, 2]],
+      10: [10, [7, 4, 5, 1, 8, 0, 2, 3]],
+      11: [11, [5, 3, 6, 9, 4, 0, 8, 2]],
+      12: [11, [5, 7, 8, 0, 1, 2, 9, 3, 10, 6, 4, 11]],
+      16: [15, [15, 0, 1, 2, 3, 6, 9, 11, 4, 13, 8, 12, 5, 10, 7, 14]]
+    };
+
+    function shuffle(items) {
+      const a = items.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    const match = (a, b) => ({ a: a, b: b, s: null });
+    const courtsFor = (format, n) => FORMATS[format].pairs ? Math.floor(n / 2) : Math.floor(n / 4);
+    const defaultRounds = (format, n) => format === "americano" || format === "mexicano" ? PLANS[n][0] :
+      format === "teamAmericano" ? (n % 2 ? n : n - 1) : 7;
+
+    function americanoRounds(n) {
+      const [rounds, base] = PLANS[n];
+      const order = shuffle(range(n));
+      return range(rounds).map((shift) => {
+        const u = base.map((x) => order[x === rounds ? x : (x + shift) % rounds]);
+        return shuffle(range(u.length / 4).map((c) => match([u[4 * c], u[4 * c + 1]], [u[4 * c + 2], u[4 * c + 3]])));
+      });
+    }
+
+    // Kruhová metoda: každá dvojice s každou právě jednou; při lichém počtu jedna v kole pauzíruje.
+    function teamAmericanoRounds(n) {
+      const order = shuffle(range(n));
+      if (n % 2) order.push(null);
+      const m = order.length;
+      return range(m - 1).map((r) => {
+        const seat = (i) => i === 0 ? order[0] : order[1 + (i - 1 + r) % (m - 1)];
+        return shuffle(range(m / 2).map((i) => [seat(i), seat(m - 1 - i)])
+          .filter((p) => p[0] !== null && p[1] !== null).map((p) => match([p[0]], [p[1]])));
+      });
+    }
+
+    const pairKey = (pair) => pair.slice().sort((x, y) => x - y).join("|");
+
+    // Na kurtu 1. + 4. proti 2. + 3.; kdyby tak spolu někdo hrál dvakrát po sobě, použije se další rozdělení.
+    // Minulé kolo může ve čtveřici vyloučit nejvýš jedno ze tří rozdělení, takže se opakování vždy vyhne.
+    function mexicanoRound(order, last) {
+      const used = new Set(last ? last.flatMap((m) => [pairKey(m.a), pairKey(m.b)]) : []);
+      return range(order.length / 4).map((c) => {
+        const q = order.slice(4 * c, 4 * c + 4);
+        const [a, b] = [[[q[0], q[3]], [q[1], q[2]]], [[q[0], q[2]], [q[1], q[3]]], [[q[0], q[1]], [q[2], q[3]]]]
+          .find((split) => !split.some((pair) => used.has(pairKey(pair))));
+        return match(a, b);
+      });
+    }
+
+    // Sousedé v pořadí proti sobě, ale ne dvakrát po sobě stejní soupeři (pro 4 a více dvojic vždy existuje).
+    function teamMexicanoRound(order, last) {
+      const used = new Set(last ? last.map((m) => pairKey([m.a[0], m.b[0]])) : []);
+      const solve = (rest) => {
+        if (!rest.length) return [];
+        for (let i = 1; i < rest.length; i++) {
+          if (used.has(pairKey([rest[0], rest[i]]))) continue;
+          const tail = solve(rest.filter((_, j) => j !== 0 && j !== i));
+          if (tail) return [match([rest[0]], [rest[i]])].concat(tail);
+        }
+        return null;
+      };
+      return solve(order);
+    }
+
+    // Vítěz o kurt výš, poražený o kurt níž. Při lichém počtu poražený z posledního kurtu pauzíruje a vrací se na poslední kurt.
+    function kingRound(last, n) {
+      const courts = last.length;
+      const win = last.map((m) => m.s > S.points - m.s ? m.a[0] : m.b[0]);
+      const lose = last.map((m) => m.s > S.points - m.s ? m.b[0] : m.a[0]);
+      const resting = resters(last, n)[0];
+      return range(courts).map((c) => match(
+        [c === 0 ? win[0] : lose[c - 1]],
+        [c < courts - 1 ? win[c + 1] : resting !== undefined ? resting : lose[c]]
+      ));
+    }
+
+    const resters = (round, n) => range(n).filter((u) => !round.some((m) => m.a.includes(u) || m.b.includes(u)));
+
+    // Kolo losované podle výsledků předchozích kol (vždy stejný výsledek pro stejné skóre, první kolo je náhodné).
+    function drawRound(previous) {
+      const n = S.units.length;
+      const last = previous[previous.length - 1];
+      if (S.format === "king" && last) return kingRound(last, n);
+      const order = last ? standings(previous).map((x) => x.u) : shuffle(range(n));
+      if (S.format === "mexicano") return mexicanoRound(order, last);
+      if (S.format === "teamMexicano") return teamMexicanoRound(order, last);
+      return range(Math.floor(n / 2)).map((c) => match([order[2 * c]], [order[2 * c + 1]]));
+    }
+
+    function drawAll() {
+      const n = S.units.length;
+      S.rounds = S.format === "americano" ? americanoRounds(n) : S.format === "teamAmericano" ? teamAmericanoRounds(n) : [drawRound([])];
+    }
+
+    /* ---------- pořadí ---------- */
+
+    // Americano a Mexicano: body, výhry, remízy. King of the Court: výhry, body, méně proher. Úplná shoda = společné místo.
+    function standings(rounds) {
+      const rows = S.units.map((_, u) => ({ u: u, played: 0, w: 0, d: 0, l: 0, points: 0 }));
+      rounds.forEach((round) => round.forEach((m) => {
+        if (m.s === null) return;
+        const other = S.points - m.s;
+        [[m.a, m.s, other], [m.b, other, m.s]].forEach(([side, own, against]) => side.forEach((u) => {
+          const x = rows[u];
+          x.played++;
+          x.points += own;
+          if (own > against) x.w++; else if (own < against) x.l++; else x.d++;
+        }));
+      }));
+      const average = usesAverage(rows);
+      const keys = (x) => S.format === "king" ? [x.w, x.points, -x.l] :
+        [average ? (x.played ? x.points / x.played : 0) : x.points, x.w, x.d, -x.l];
+      const compare = (x, y) => {
+        const a = keys(x), b = keys(y);
+        for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return b[i] - a[i];
+        return 0;
+      };
+      rows.sort((x, y) => compare(x, y) || x.u - y.u);
+      rows.forEach((x, i) => { x.rank = i && compare(rows[i - 1], x) === 0 ? rows[i - 1].rank : i + 1; });
+      return rows;
+    }
+
+    // Po předčasném ukončení s nestejným počtem zápasů rozhoduje průměr bodů na zápas.
+    function usesAverage(rows) {
+      return S.format !== "king" && isFinished() && rows.some((x) => x.played !== rows[0].played);
+    }
+
+    /* ---------- stav ---------- */
+
+    const roundDone = (round) => round.every((m) => m.s !== null);
+    const hasScore = (round) => round.some((m) => m.s !== null);
+    const allDone = () => S.rounds.every(roundDone);
+    const isFinished = () => S.rounds.length >= S.total && allDone();
+    const blankSetup = () => ({ format: "", names: [], counts: {}, points: 24, rounds: {} });
+
+    let S = null;             // rozehraný turnaj
+    let setup = blankSetup(); // nastavení nového turnaje
+    let view = 0;
+    let tab = "rounds";
+    let toastTimer;
+
+    function save() {
+      try { localStorage.setItem(KEY, JSON.stringify({ setup: setup, state: S })); }
+      catch (error) { toast("Turnaj se nepodařilo uložit v tomto prohlížeči."); }
+    }
+
+    function toast(text) {
+      $("toast").textContent = text;
+      $("toast").classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => $("toast").classList.add("hidden"), 3500);
+    }
+
+    const count = () => setup.counts[setup.format] || FORMATS[setup.format].start;
+    const seats = () => count() * (FORMATS[setup.format].pairs ? 2 : 1);
+    const roundCount = () => FORMATS[setup.format].fixed ? defaultRounds(setup.format, count()) :
+      setup.rounds[setup.format] || defaultRounds(setup.format, count());
+    const nameAt = (i) => (setup.names[i] || "").trim() || "Hráč " + (i + 1);
+    const unitLines = (u) => S.units[u];
+    const unitName = (u) => S.units[u].join(" + ");
+    const currentRound = () => { const i = S.rounds.findIndex((r) => !roundDone(r)); return i < 0 ? S.rounds.length - 1 : i; };
+
+    /* ---------- nastavení ---------- */
+
+    function setupView() {
+      const f = FORMATS[setup.format];
+      let html = "<h2>Typ turnaje</h2><div class='formats'>" + Object.keys(FORMATS).map((id) => {
+        const x = FORMATS[id];
+        return "<button class='format' data-act='format' data-id='" + id + "' aria-pressed='" + (id === setup.format) + "'><strong>" +
+          x.name + "<small>" + x.tag + "</small></strong><span>" + x.text + "</span></button>";
+      }).join("") + "</div>";
+      if (!f) return html;
+      const n = count();
+      const stepper = (act, value, min, max) => "<div class='stepper'><button data-act='" + act + "' data-by='-1' aria-label='Méně'" + (min ? " disabled" : "") +
+        ">−</button><b>" + value + "</b><button data-act='" + act + "' data-by='1' aria-label='Více'" + (max ? " disabled" : "") + ">+</button></div>";
+      const input = (i) => "<input type='text' data-name='" + i + "' maxlength='40' autocomplete='off' placeholder='Hráč " + (i + 1) +
+        "' aria-label='Jméno hráče " + (i + 1) + "' value='" + esc(setup.names[i] || "") + "'>";
+      html += "<div class='line'><h2>" + (f.pairs ? "Dvojice" : "Hráči") + "</h2>" +
+        stepper("count", n, n === f.counts[0], n === f.counts[f.counts.length - 1]) + "</div>" +
+        "<p class='muted'>Jména můžete nechat prázdná a doplnit je později.</p><div class='names'>" +
+        range(n).map((i) => "<div class='name-row" + (f.pairs ? " pair" : "") + "'><b>" + (i + 1) + "</b>" +
+          (f.pairs ? input(2 * i) + input(2 * i + 1) : input(i)) + "</div>").join("") + "</div>" +
+        "<div class='stack'><button class='btn' data-act='paste'>Vložit seznam jmen</button></div>";
+      const common = [16, 21, 24, 32];
+      html += "<h2>Body v zápase</h2><div class='chips'>" + common.map((p) =>
+        "<button data-act='points' data-p='" + p + "' aria-pressed='" + (p === setup.points) + "'>" + p + "</button>").join("") +
+        "<input id='custom-points' type='number' inputmode='numeric' min='1' max='99' placeholder='jiný' aria-label='Jiný počet bodů' value='" +
+        (common.includes(setup.points) ? "" : setup.points) + "'></div>" +
+        "<p class='muted' style='margin-top:8px'>Součet bodů obou stran. Zadáte jednu stranu, druhá se dopočítá.</p>";
+      const total = roundCount();
+      if (f.fixed) html += "<h2>Kola</h2><p class='muted'>" + plural(total, "kolo", "kola", "kol") + " podle počtu " + (f.pairs ? "dvojic" : "hráčů") + ", pak turnaj skončí.</p>";
+      else html += "<div class='line'><h2>Kola</h2>" + stepper("rounds", total, total <= 1, total >= 30) + "</div>";
+      return html + "<div class='summary' id='summary'>" + summaryText() + "</div><p id='error' class='error hidden' role='alert'></p>" +
+        "<div class='bottom'><button class='btn primary' data-act='start'>Rozlosovat turnaj</button></div>";
+    }
+
+    function summaryText() {
+      const f = FORMATS[setup.format], n = count(), courts = courtsFor(setup.format, n), total = roundCount();
+      const used = courts * (f.pairs ? 2 : 4), resting = n - used;
+      const minutes = Math.round(total * (setup.points * 25 + 120) / 60 / 5) * 5;
+      const time = (minutes >= 60 ? Math.floor(minutes / 60) + " h " : "") + (minutes % 60 ? minutes % 60 + " min" : "");
+      return "<strong>" + plural(courts, "kurt", "kurty", "kurtů") + " · " + plural(total, "kolo", "kola", "kol") + " · asi " + time.trim() + "</strong><p class='muted'>" +
+        (resting ? "V každém kole pauzíruje " + (f.pairs ? plural(resting, "dvojice", "dvojice", "dvojic") : plural(resting, "hráč", "hráči", "hráčů")) + "." : "Všichni hrají v každém kole.") +
+        (f.fixed ? " Každý odehraje " + plural(total * used / n, "zápas", "zápasy", "zápasů") + "." : "") + "</p>";
+    }
+
+    function start() {
+      const names = range(seats()).map(nameAt);
+      const seen = new Set();
+      const double = names.find((x) => { const k = x.toLocaleLowerCase("cs"); if (seen.has(k)) return true; seen.add(k); return false; });
+      const error = double ? "Jméno „" + double + "“ je zadané dvakrát." :
+        !(Number.isInteger(setup.points) && setup.points >= 1 && setup.points <= 99) ? "Počet bodů musí být celé číslo od 1 do 99." : "";
+      if (error) {
+        $("error").textContent = error;
+        $("error").classList.remove("hidden");
+        $("error").scrollIntoView({ block: "center" });
+        return;
+      }
+      const pairs = FORMATS[setup.format].pairs;
+      S = {
+        format: setup.format, points: setup.points, total: roundCount(),
+        units: range(count()).map((i) => pairs ? [names[2 * i], names[2 * i + 1]] : [names[i]]), rounds: []
+      };
+      drawAll();
+      view = 0;
+      tab = "rounds";
+      save();
+      render();
+      window.scrollTo(0, 0);
+    }
+
+    /* ---------- turnaj ---------- */
+
+    // Nové nasazení posledního kola, pokud ho oprava dřívějšího výsledku změnila a kolo ještě nemá žádný výsledek.
+    function correctedDraw() {
+      const previous = S.rounds.slice(0, -1), last = S.rounds[S.rounds.length - 1];
+      if (FORMATS[S.format].fixed || !previous.length || hasScore(last) || !previous.every(roundDone)) return null;
+      const fresh = drawRound(previous);
+      return JSON.stringify(fresh) === JSON.stringify(last) ? null : fresh;
+    }
+
+    function roundsView() {
+      const round = S.rounds[view], done = round.filter((m) => m.s !== null).length;
+      const side = (m, i, key) => {
+        const value = m.s === null ? null : key === "a" ? m.s : S.points - m.s;
+        const names = m[key].flatMap(unitLines);
+        return "<div class='side" + (value !== null && value > S.points - value ? " win" : "") + "'><div class='who'>" + names.map((x) => "<span>" + esc(x) + "</span>").join("") +
+          "</div><button class='score' data-act='score' data-m='" + i + "' data-side='" + key + "' aria-label='Body: " + esc(names.join(" a ")) + "'>" + (value === null ? "–" : value) + "</button></div>";
+      };
+      const rest = resters(round, S.units.length);
+      const kingCourt = (i) => S.format === "king" && i === 0 ? " 👑" : "";
+      let html = "<div class='pills'>" + range(S.total).map((i) => {
+        const r = S.rounds[i];
+        return "<button data-act='view' data-i='" + i + "' class='" + (r && roundDone(r) ? "done" : "") + "' aria-label='" + (i + 1) + ". kolo' aria-current='" + (i === view) + "'" + (r ? "" : " disabled") + ">" + (i + 1) + "</button>";
+      }).join("") + "</div><div class='round-head'><h2>" + (view + 1) + ". kolo z " + S.total + "</h2><span class='muted'>" + done + " / " + round.length + " hotovo</span></div>";
+      if (view === S.rounds.length - 1 && correctedDraw()) html += "<div class='note warn'>Oprava výsledku změnila nasazení tohoto kola.<div class='stack'><button class='btn' data-act='redraw'>Přenasadit kolo</button></div></div>";
+      html += round.map((m, i) => "<article class='match'><div class='court'><span>Kurt " + (i + 1) + kingCourt(i) + "</span>" +
+        (m.s === null ? "<span>Klepněte na body</span>" : "<span class='ok'>Hotovo</span>") + "</div>" + side(m, i, "a") + side(m, i, "b") + "</article>").join("");
+      if (rest.length) html += "<div class='note'>" + (rest.length === 1 ? "Pauzíruje: " : "Pauzírují: ") + "<strong>" + rest.map((u) => esc(unitName(u))).join(", ") + "</strong></div>";
+      return html + bottomButton();
+    }
+
+    function bottomButton() {
+      const button = (act, text) => "<div class='bottom'><button class='btn primary' data-act='" + act + "'>" + text + "</button></div>";
+      if (isFinished()) return button("results", "Zobrazit výsledky");
+      if (!roundDone(S.rounds[view])) return "";
+      if (view < S.rounds.length - 1) return button("next", "Další kolo →");
+      if (allDone()) return button("next", "Vylosovat " + (S.rounds.length + 1) + ". kolo →");
+      return button("missing", "Doplnit chybějící výsledky");
+    }
+
+    function tableView() {
+      const rows = standings(S.rounds), finished = isFinished();
+      const average = usesAverage(rows);
+      const played = rows.some((x) => x.played);
+      const medal = ["🥇", "🥈", "🥉"];
+      let html = "";
+      if (finished) html += "<div class='podium'>" + rows.filter((x) => x.rank <= 3).map((x) =>
+        "<div class='" + (x.rank === 1 ? "first" : "") + "'>" + medal[x.rank - 1] + "<span>" + esc(unitName(x.u)) + "</span></div>").join("") + "</div>";
+      return html + "<div class='table'><table><thead><tr><th>#</th><th>" + (FORMATS[S.format].pairs ? "Dvojice" : "Hráč") + "</th><th>Z</th><th>V</th><th>R</th><th>P</th><th>" + (average ? "Ø" : "Body") + "</th></tr></thead><tbody>" +
+        rows.map((x) => "<tr class='" + (played && x.rank === 1 ? "lead" : "") + "' data-u='" + x.u + "'><td>" + (played ? x.rank + "." : "–") + "</td><td>" + esc(unitName(x.u)) + "</td><td>" + x.played + "</td><td>" + x.w + "</td><td>" + x.d + "</td><td>" + x.l + "</td><td>" +
+          (average ? (x.points / (x.played || 1)).toFixed(1).replace(".", ",") : x.points) + "</td></tr>").join("") + "</tbody></table></div><p class='legend'>Z = zápasy, V = výhry, R = remízy, P = prohry. " +
+        (S.format === "king" ? "Rozhodují výhry, pak body." : average ? "Počet zápasů není stejný, rozhoduje průměr bodů na zápas." : "Rozhodují body, pak výhry.") + "</p>" +
+        "<div class='stack'><button class='btn' data-act='share'>Sdílet pořadí</button>" + (finished ? "<button class='btn' data-act='again'>Hrát znovu se stejnými hráči</button>" : "") + "</div>";
+    }
+
+    function manageView() {
+      const started = S.rounds.some(hasScore), finished = isFinished();
+      return "<h2 style='margin-top:0'>Jména</h2><p class='muted'>Jména můžete opravit kdykoli, výsledky zůstanou.</p><div class='names'>" + S.units.map((names, u) =>
+        "<div class='name-row" + (names.length > 1 ? " pair" : "") + "'><b>" + (u + 1) + "</b>" + names.map((x, i) =>
+          "<input type='text' maxlength='40' autocomplete='off' data-rename='" + u + ":" + i + "' aria-label='Jméno' value='" + esc(x) + "'>").join("") + "</div>").join("") + "</div>" +
+        "<h2>Turnaj</h2><div class='stack'>" +
+        (started ? "" : "<button class='btn' data-act='reshuffle'>Přelosovat</button>") +
+        (finished ? "" : "<button class='btn' data-act='finish'>Ukončit teď a vyhlásit vítěze</button>") +
+        (finished && !FORMATS[S.format].fixed ? "<button class='btn' data-act='add'>Přidat další kolo</button>" : "") +
+        "<button class='btn danger' data-act='discard'>Smazat a nastavit nový turnaj</button></div>";
+    }
+
+    function finishNow() {
+      const done = S.rounds.findIndex((r) => !roundDone(r));
+      const complete = done < 0 ? S.rounds.length : done;
+      if (!complete) return toast("Nejdřív dohrajte aspoň jedno kolo.");
+      if (S.rounds.slice(complete).some(hasScore)) return toast("Nejdřív doplňte výsledky rozehraných kol.");
+      if (!window.confirm("Ukončit turnaj po " + complete + ". kole? Neodehraná kola se zruší.")) return;
+      S.rounds = S.rounds.slice(0, complete);
+      S.total = complete;
+      view = complete - 1;
+      tab = "table";
+      save();
+      render();
+    }
+
+    function newSetup() {
+      // Do nového nastavení se převezmou aktuální jména, formát i body.
+      setup.format = S.format;
+      setup.points = S.points;
+      setup.counts[S.format] = S.units.length;
+      setup.names = S.units.flat().map((x, i) => x === "Hráč " + (i + 1) ? "" : x);
+      S = null;
+      save();
+      render();
+      window.scrollTo(0, 0);
+    }
+
+    function share() {
+      const text = FORMATS[S.format].name + " – " + (isFinished() ? "výsledky" : "průběžné pořadí") + "\n" + standings(S.rounds).map((x) =>
+        x.rank + ". " + unitName(x.u) + " – " + (S.format === "king" ? plural(x.w, "výhra", "výhry", "výher") + ", " : "") + x.points + " b.").join("\n");
+      const copy = () => navigator.clipboard && navigator.clipboard.writeText ?
+        navigator.clipboard.writeText(text).then(() => toast("Pořadí je zkopírované."), () => toast("Kopírování se nepodařilo.")) : toast("Sdílení tento prohlížeč neumí.");
+      if (navigator.share) navigator.share({ text: text }).catch((error) => { if (error.name !== "AbortError") copy(); });
+      else copy();
+    }
+
+    /* ---------- okna ---------- */
+
+    function closeSheet() { $("sheet").innerHTML = ""; }
+
+    function openScore(i, side) {
+      const m = S.rounds[view][i];
+      const value = m.s === null ? null : side === "a" ? m.s : S.points - m.s;
+      const noDraw = S.format === "king";
+      $("sheet").innerHTML = "<div class='sheet' data-act='close'><div role='dialog' aria-modal='true' aria-label='Zadání bodů'><h2>" + esc(m[side].flatMap(unitLines).join(" + ")) +
+        "</h2><p class='muted'>Kolik bodů získali? Soupeři se dopočítají do " + S.points + "." + (noDraw && S.points % 2 === 0 ? " Remíza není možná, rozhodne poslední míč." : "") + "</p><div class='grid'>" +
+        range(S.points + 1).map((p) => "<button data-act='set' data-m='" + i + "' data-side='" + side + "' data-p='" + p + "' aria-pressed='" + (p === value) + "'" + (noDraw && p * 2 === S.points ? " disabled" : "") + ">" + p + "</button>").join("") +
+        "</div><div class='stack'>" + (value === null ? "" : "<button class='btn danger' data-act='clear' data-m='" + i + "'>Smazat výsledek</button>") + "<button class='btn' data-act='close'>Zavřít</button></div></div></div>";
+    }
+
+    function openPaste() {
+      $("sheet").innerHTML = "<div class='sheet' data-act='close'><div role='dialog' aria-modal='true' aria-label='Vložit seznam'><h2>Vložit seznam jmen</h2><p class='muted'>Každé jméno na nový řádek nebo oddělené čárkou, třeba zkopírované z WhatsAppu." +
+        (FORMATS[setup.format].pairs ? " Dvojice tvoří vždy dvě jména po sobě." : "") + "</p><textarea id='paste' style='margin-top:12px' aria-label='Seznam jmen'></textarea><div class='stack'><button class='btn primary' data-act='paste-ok'>Použít</button><button class='btn' data-act='close'>Zavřít</button></div></div></div>";
+      $("paste").focus();
+    }
+
+    function applyPaste() {
+      const names = $("paste").value.split(/[\n,;]+/).map((x) => x.replace(/^\s*(\d+\s*[.)]|[-•*])\s*/, "").trim().slice(0, 40)).filter(Boolean);
+      if (!names.length) return toast("Seznam je prázdný.");
+      const f = FORMATS[setup.format], needed = Math.ceil(names.length / (f.pairs ? 2 : 1));
+      const n = f.counts.find((x) => x >= needed) || f.counts[f.counts.length - 1];
+      const capacity = n * (f.pairs ? 2 : 1);
+      setup.names = names.slice(0, capacity);
+      setup.counts[setup.format] = n;
+      closeSheet();
+      save();
+      render();
+      if (names.length > capacity) toast("Vešlo se jen prvních " + capacity + " jmen.");
+      else if (names.length < capacity) toast("Chybí ještě " + plural(capacity - names.length, "jméno", "jména", "jmen") + ".");
+    }
+
+    /* ---------- vykreslení a události ---------- */
+
+    function render() {
+      const format = S ? S.format : setup.format;
+      $("title").textContent = format ? FORMATS[format].name : "";
+      $("title").classList.toggle("hidden", !format);
+      if (!S) { $("app").innerHTML = setupView(); return; }
+      const tabs = [["rounds", "Kola"], ["table", "Pořadí"], ["manage", "Správa"]];
+      $("app").innerHTML = "<div class='tabs' role='tablist'>" + tabs.map(([id, text]) => "<button role='tab' data-act='tab' data-id='" + id + "' aria-selected='" + (id === tab) + "'>" + text + "</button>").join("") + "</div>" +
+        (tab === "rounds" ? roundsView() : tab === "table" ? tableView() : manageView());
+      const pill = document.querySelector(".pills [aria-current='true']");
+      if (pill) pill.parentElement.scrollLeft = pill.offsetLeft - pill.parentElement.clientWidth / 2;
+    }
+
+    const show = (nextTab, nextView) => { tab = nextTab; view = nextView; render(); window.scrollTo(0, 0); };
+
+    const actions = {
+      format(d) { setup.format = d.id; save(); render(); },
+      count(d) {
+        const list = FORMATS[setup.format].counts;
+        const n = list[list.indexOf(count()) + Number(d.by)];
+        if (!n) return;
+        setup.counts[setup.format] = n;
+        save();
+        render();
+      },
+      rounds(d) { setup.rounds[setup.format] = Math.min(30, Math.max(1, roundCount() + Number(d.by))); save(); render(); },
+      points(d) { setup.points = Number(d.p); save(); render(); },
+      paste: openPaste,
+      "paste-ok": applyPaste,
+      start: start,
+      close: closeSheet,
+      tab(d) { show(d.id, view); },
+      view(d) { show("rounds", Number(d.i)); },
+      score(d) { openScore(Number(d.m), d.side); },
+      set(d) {
+        const p = Number(d.p);
+        S.rounds[view][Number(d.m)].s = d.side === "a" ? p : S.points - p;
+        closeSheet();
+        save();
+        render();
+      },
+      clear(d) { S.rounds[view][Number(d.m)].s = null; closeSheet(); save(); render(); },
+      next() {
+        if (view === S.rounds.length - 1) {
+          if (S.rounds.length >= S.total || !allDone()) return;
+          S.rounds.push(drawRound(S.rounds));
+          save();
+        }
+        show("rounds", view + 1);
+      },
+      missing() { show("rounds", currentRound()); },
+      results() { show("table", view); },
+      redraw() {
+        const fresh = correctedDraw();
+        if (fresh) S.rounds[S.rounds.length - 1] = fresh;
+        save();
+        render();
+      },
+      share: share,
+      again() { if (window.confirm("Založit nový turnaj se stejnými hráči? Výsledky tohoto turnaje se smažou.")) newSetup(); },
+      reshuffle() { drawAll(); save(); show("rounds", 0); toast("Turnaj je znovu rozlosovaný."); },
+      finish: finishNow,
+      add() { S.total++; S.rounds.push(drawRound(S.rounds)); save(); show("rounds", S.rounds.length - 1); },
+      discard() { if (window.confirm("Opravdu smazat turnaj i s výsledky? Jména hráčů zůstanou předvyplněná.")) newSetup(); }
+    };
+
+    document.addEventListener("click", (event) => {
+      const target = event.target.closest("[data-act]");
+      if (!target || target.disabled) return;
+      // Klepnutí dovnitř okna ho nezavírá, jen klepnutí mimo něj nebo na tlačítko.
+      if (target.classList.contains("sheet") && event.target !== target) return;
+      actions[target.dataset.act](target.dataset);
+    });
+    document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeSheet(); });
+
+    document.addEventListener("input", (event) => {
+      const t = event.target;
+      if (t.dataset.name !== undefined) { setup.names[Number(t.dataset.name)] = t.value; save(); }
+      if (t.id === "custom-points") {
+        setup.points = t.value === "" ? 24 : Number(t.value);
+        document.querySelectorAll("[data-act='points']").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.p) === setup.points)));
+        if (setup.points >= 1 && setup.points <= 99) $("summary").innerHTML = summaryText();
+        save();
+      }
+    });
+
+    document.addEventListener("change", (event) => {
+      const t = event.target;
+      if (t.dataset.rename === undefined) return;
+      const [u, i] = t.dataset.rename.split(":").map(Number);
+      const name = t.value.trim(), key = name.toLocaleLowerCase("cs");
+      const taken = S.units.some((names, v) => names.some((x, j) => (v !== u || j !== i) && x.toLocaleLowerCase("cs") === key));
+      if (!name || taken) toast(name ? "Toto jméno už má jiný hráč." : "Jméno nesmí být prázdné.");
+      else { S.units[u][i] = name; save(); }
+      t.value = S.units[u][i];
+    });
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY));
+      if (saved) {
+        setup = Object.assign(blankSetup(), saved.setup);
+        if (!FORMATS[setup.format]) setup.format = "";
+        if (saved.state && FORMATS[saved.state.format] && saved.state.rounds.length) {
+          S = saved.state;
+          view = currentRound();
+          if (isFinished()) tab = "table";
+        }
+      }
+    } catch (error) {
+      S = null;
+      setup = blankSetup();
+      toast("Uložený turnaj se nepodařilo načíst.");
+    }
+    render();
+  }());
+
+  if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch((error) => console.error("Registrace service workeru selhala:", error)));
+  }
+  </script>
+</body>
+</html>
