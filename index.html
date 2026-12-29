@@ -110,6 +110,11 @@
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 8px; margin: 14px 0; }
     .grid button { min-height: 52px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); font-size: 20px; font-weight: 700; }
     .grid button[aria-pressed="true"] { background: var(--green); color: var(--ink); }
+    .qr svg { display: block; width: min(100%, 56vh); margin: 14px auto; border-radius: 12px; background: #fff; }
+    .share { margin-bottom: 14px; }
+    .share p { margin-top: 6px; }
+    .note a { color: var(--green); }
+    .score:disabled { opacity: 1; }
     .toast { position: fixed; left: 50%; bottom: 90px; z-index: 9; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 12px 16px; border-radius: 14px; background: #f1f5ee; color: #17200f; font-weight: 700; }
   </style>
 </head>
@@ -119,6 +124,7 @@
       <div class="mark" aria-hidden="true">P</div>
       <div><p class="eyebrow">Padelový turnaj</p><h1 id="title" class="hidden"></h1></div>
     </header>
+    <div id="notice" class="note hidden" role="status"></div>
     <main id="app"></main>
   </div>
   <div id="sheet"></div>
@@ -305,8 +311,11 @@
     let view = 0;
     let tab = "rounds";
     let toastTimer;
+    let viewer = false;       // true = turnaj otevřený z QR kódu, jen ke čtení
 
     function save() {
+      if (viewer) return;
+      sendLive();
       try { localStorage.setItem(KEY, JSON.stringify({ setup: setup, state: S })); }
       catch (error) { toast("Turnaj se nepodařilo uložit v tomto prohlížeči."); }
     }
@@ -412,7 +421,7 @@
         const value = m.s === null ? null : key === "a" ? m.s : S.points - m.s;
         const names = m[key].flatMap(unitLines);
         return "<div class='side" + (value !== null && value > S.points - value ? " win" : "") + "'><div class='who'>" + names.map((x) => "<span>" + esc(x) + "</span>").join("") +
-          "</div><button class='score' data-act='score' data-m='" + i + "' data-side='" + key + "' aria-label='Body: " + esc(names.join(" a ")) + "'>" + (value === null ? "–" : value) + "</button></div>";
+          "</div><button class='score' data-act='score' data-m='" + i + "' data-side='" + key + "'" + (viewer ? " disabled" : "") + " aria-label='Body: " + esc(names.join(" a ")) + "'>" + (value === null ? "–" : value) + "</button></div>";
       };
       const rest = resters(round, S.units.length);
       const kingCourt = (i) => S.format === "king" && i === 0 ? " 👑" : "";
@@ -420,14 +429,15 @@
         const r = S.rounds[i];
         return "<button data-act='view' data-i='" + i + "' class='" + (r && roundDone(r) ? "done" : "") + "' aria-label='" + (i + 1) + ". kolo' aria-current='" + (i === view) + "'" + (r ? "" : " disabled") + ">" + (i + 1) + "</button>";
       }).join("") + "</div><div class='round-head'><h2>" + (view + 1) + ". kolo z " + S.total + "</h2><span class='muted'>" + done + " / " + round.length + " hotovo</span></div>";
-      if (view === S.rounds.length - 1 && correctedDraw()) html += "<div class='note warn'>Oprava výsledku změnila nasazení tohoto kola.<div class='stack'><button class='btn' data-act='redraw'>Přenasadit kolo</button></div></div>";
+      if (!viewer && view === S.rounds.length - 1 && correctedDraw()) html += "<div class='note warn'>Oprava výsledku změnila nasazení tohoto kola.<div class='stack'><button class='btn' data-act='redraw'>Přenasadit kolo</button></div></div>";
       html += round.map((m, i) => "<article class='match'><div class='court'><span>Kurt " + (i + 1) + kingCourt(i) + "</span>" +
-        (m.s === null ? "<span>Klepněte na body</span>" : "<span class='ok'>Hotovo</span>") + "</div>" + side(m, i, "a") + side(m, i, "b") + "</article>").join("");
+        (m.s === null ? "<span>" + (viewer ? "Hraje se" : "Klepněte na body") + "</span>" : "<span class='ok'>Hotovo</span>") + "</div>" + side(m, i, "a") + side(m, i, "b") + "</article>").join("");
       if (rest.length) html += "<div class='note'>" + (rest.length === 1 ? "Pauzíruje: " : "Pauzírují: ") + "<strong>" + rest.map((u) => esc(unitName(u))).join(", ") + "</strong></div>";
       return html + bottomButton();
     }
 
     function bottomButton() {
+      if (viewer) return "";
       const button = (act, text) => "<div class='bottom'><button class='btn primary' data-act='" + act + "'>" + text + "</button></div>";
       if (isFinished()) return button("results", "Zobrazit výsledky");
       if (!roundDone(S.rounds[view])) return "";
@@ -448,7 +458,7 @@
         rows.map((x) => "<tr class='" + (played && x.rank === 1 ? "lead" : "") + "' data-u='" + x.u + "'><td>" + (played ? x.rank + "." : "–") + "</td><td>" + esc(unitName(x.u)) + "</td><td>" + x.played + "</td><td>" + x.w + "</td><td>" + x.d + "</td><td>" + x.l + "</td><td>" +
           (average ? (x.points / (x.played || 1)).toFixed(1).replace(".", ",") : x.points) + "</td></tr>").join("") + "</tbody></table></div><p class='legend'>Z = zápasy, V = výhry, R = remízy, P = prohry. " +
         (S.format === "king" ? "Rozhodují výhry, pak body." : average ? "Počet zápasů není stejný, rozhoduje průměr bodů na zápas." : "Rozhodují body, pak výhry.") + "</p>" +
-        "<div class='stack'><button class='btn' data-act='share'>Sdílet pořadí</button>" + (finished ? "<button class='btn' data-act='again'>Hrát znovu se stejnými hráči</button>" : "") + "</div>";
+        "<div class='stack'><button class='btn' data-act='share'>Sdílet pořadí</button>" + (finished && !viewer ? "<button class='btn' data-act='again'>Hrát znovu se stejnými hráči</button>" : "") + "</div>";
     }
 
     function manageView() {
@@ -484,6 +494,8 @@
       setup.counts[S.format] = S.units.length;
       setup.names = S.units.flat().map((x, i) => x === "Hráč " + (i + 1) ? "" : x);
       S = null;
+      liveDirty = false;
+      liveStatus = "";
       save();
       render();
       window.scrollTo(0, 0);
@@ -533,15 +545,346 @@
       else if (names.length < capacity) toast("Chybí ještě " + plural(capacity - names.length, "jméno", "jména", "jmen") + ".");
     }
 
+    /* ---------- živé výsledky přes QR kód ---------- */
+
+    // Pořadatel posílá zakódovaný turnaj do databáze Firebase pod náhodným číslem (id), diváci ho odtud průběžně čtou.
+    // Zapisovat může jen ten, kdo zná klíč (key); ten zůstává v prohlížeči pořadatele a z databáze ho nelze přečíst.
+    // Klíč má dvě podoby (a/b), které se střídají: p = podoba z minulého zápisu, w = nová. Pravidla databáze to vyžadují,
+    // jinak by šlo přepsat samotné pub.
+    const LIVE_DATABASE = "https://padel-59213-default-rtdb.europe-west1.firebasedatabase.app";
+    let liveTimer, liveSending = false, liveDirty = false, liveDenied = false, liveStatus = "";
+
+    const clock = () => new Date().toLocaleTimeString("cs", { hour: "2-digit", minute: "2-digit" });
+    const randomCode = (length) => Array.from(crypto.getRandomValues(new Uint8Array(length)), (byte) => (byte % 32).toString(32)).join("");
+
+    // Tvar: <údaje a jména v base64>.<zápasy>; zápas = čísla jednotek obou stran a dva znaky bodů strany a (__ = bez výsledku).
+    function encode() {
+      const bytes = new TextEncoder().encode(JSON.stringify([S.format, S.points, S.total, Math.floor(Date.now() / 60000), S.rounds[0].length, S.units]));
+      return btoa(String.fromCharCode(...bytes)) + "." + S.rounds.flat().map((m) =>
+        m.a.concat(m.b).map((u) => u.toString(36)).join("") + (m.s === null ? "__" : m.s.toString(36).padStart(2, "0"))).join("");
+    }
+
+    function decode(text) {
+      const [head, body] = text.split(".");
+      const [format, points, total, minutes, courts, units] = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(head), (c) => c.charCodeAt(0))));
+      const f = Object.prototype.hasOwnProperty.call(FORMATS, format) && FORMATS[format];
+      const check = (ok) => { if (!ok) throw new Error("Neplatná data turnaje."); };
+      check(f && [points, total, minutes, courts].every(Number.isInteger) && points >= 1 && points <= 99 && total >= 1 && total <= 500);
+      check(f.counts.includes(units.length) && units.every((x) => x.length === (f.pairs ? 2 : 1)) && courts === courtsFor(format, units.length));
+      const half = f.pairs ? 1 : 2, size = 2 * half + 2;
+      check(body.length && body.length % (size * courts) === 0);
+      const matches = range(body.length / size).map((i) => {
+        const part = body.slice(i * size, (i + 1) * size), score = part.slice(-2);
+        const ids = part.slice(0, -2).split("").map((c) => parseInt(c, 36)), s = score === "__" ? null : parseInt(score, 36);
+        check(new Set(ids).size === ids.length && ids.every((u) => u < units.length) && (s === null || s >= 0 && s <= points));
+        return { a: ids.slice(0, half), b: ids.slice(half), s: s };
+      });
+      return {
+        time: new Date(minutes * 60000),
+        state: { format: format, points: points, total: total, units: units.map((x) => x.map((name) => String(name).slice(0, 40))),
+          rounds: range(matches.length / courts).map((r) => matches.slice(r * courts, (r + 1) * courts)) }
+      };
+    }
+
+    function setLiveStatus(text) {
+      liveStatus = text;
+      document.querySelectorAll("[data-live]").forEach((x) => { x.textContent = text; });
+    }
+
+    function sendLive(delay) {
+      if (viewer || !S || !S.live) return;
+      liveDirty = true;
+      clearTimeout(liveTimer);
+      liveTimer = setTimeout(pushLive, delay === undefined ? 400 : delay);
+    }
+
+    async function pushLive() {
+      if (!liveDirty || liveSending || !S || !S.live) return;
+      liveDirty = false;
+      liveSending = true;
+      let failed = false;
+      const live = S.live, last = live.last === "a" ? "a" : "b", next = last === "a" ? "b" : "a";
+      const abort = new AbortController(), timeout = setTimeout(() => abort.abort(), 10000);
+      try {
+        const response = await fetch(LIVE_DATABASE + "/t/" + live.id + ".json?print=silent", {
+          method: "PUT", signal: abort.signal, body: JSON.stringify({ pub: encode(), p: live.key + last, w: live.key + next })
+        });
+        // Po ztracené odpovědi nemusí být jisté, která podoba klíče v databázi je. Při odmítnutí se proto zkusí i druhá.
+        if (response.ok || response.status === 401) live.last = next;
+        if (response.status === 401 && !liveDenied) {
+          liveDenied = true;
+          liveDirty = true;
+        } else {
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          liveDenied = false;
+          if (S && S.live === live) setLiveStatus("Kamarádi vidí stav z " + clock() + ". Další výsledky se jim ukážou samy.");
+        }
+      } catch (error) {
+        console.error("Odeslání živých výsledků selhalo:", error);
+        liveDenied = false;
+        liveDirty = failed = true;
+        setLiveStatus("Výsledky se zatím nepodařilo odeslat kamarádům, zkusím to znovu. Turnaj máte uložený.");
+      }
+      clearTimeout(timeout);
+      liveSending = false;
+      if (liveDirty) sendLive(!failed ? 0 : navigator.onLine === false ? 15000 : 5000);
+    }
+
+    const liveLink = () => location.origin + location.pathname + "#l=" + S.live.id;
+
+    function openQr() {
+      if (!/^https?:$/.test(location.protocol)) return toast("QR kód funguje jen v aplikaci otevřené z webu.");
+      if (!S.live) {
+        S.live = { id: randomCode(20), key: randomCode(32) };
+        setLiveStatus("Odesílám výsledky…");
+        save();
+      }
+      $("sheet").innerHTML = "<div class='sheet' data-act='close'><div role='dialog' aria-modal='true' aria-label='QR kód pro kamarády'><h2>QR kód pro kamarády</h2>" +
+        "<p class='muted'>Stačí naskenovat jednou fotoaparátem mobilu. Kola i pořadí se kamarádům aktualizují samy.</p><div class='qr'>" + qrSvg(liveLink()) +
+        "</div><p class='muted' data-live>" + liveStatus + "</p><div class='stack'><button class='btn primary' data-act='share-link'>Poslat odkaz</button><button class='btn' data-act='close'>Zavřít</button></div></div></div>";
+    }
+
+    function shareLink() {
+      const link = liveLink();
+      const copy = () => navigator.clipboard ?
+        navigator.clipboard.writeText(link).then(() => toast("Odkaz je zkopírovaný."), () => toast("Odkaz se nepodařilo zkopírovat.")) : toast("Sdílení tento prohlížeč neumí.");
+      closeSheet();
+      if (navigator.share) navigator.share({ title: "Padelový turnaj", url: link }).catch((error) => { if (error.name !== "AbortError") copy(); });
+      else copy();
+    }
+
+    function setNotice(html) {
+      $("notice").innerHTML = html + " <a href='" + esc(location.href.split("#")[0]) + "'>Přejít do vlastní aplikace</a>";
+      $("notice").classList.remove("hidden");
+    }
+
+    function watchLive(id) {
+      viewer = true;
+      let source, retry;
+      const receive = (text) => {
+        if (!text) return setNotice("Turnaj zatím není k dispozici. Jakmile ho pořadatel odešle, objeví se tady sám.");
+        try {
+          const shared = decode(text);
+          // Kdo sleduje aktuální kolo, přejde s turnajem na další; kdo si prohlíží jiné, zůstane u něj.
+          const follow = !S || view === currentRound();
+          const first = !S;
+          S = shared.state;
+          if (follow || view >= S.rounds.length) view = currentRound();
+          if (first && isFinished()) tab = "table";
+          setNotice("🟢 <strong>Živé výsledky</strong>, poslední změna " + esc(shared.time.toLocaleString("cs", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })) + ". Stránka se aktualizuje sama.");
+          render();
+        } catch (error) {
+          setNotice("Výsledky se nepodařilo zobrazit. Zkuste stránku načíst znovu.");
+        }
+      };
+      const connect = () => {
+        clearTimeout(retry);
+        if (source) source.close();
+        source = new EventSource(LIVE_DATABASE + "/t/" + id + "/pub.json");
+        source.addEventListener("put", (event) => {
+          const message = JSON.parse(event.data);
+          if (message.path === "/") receive(message.data);
+        });
+        source.onerror = () => {
+          setNotice("Spojení se přerušilo, připojuji se znovu…" + (S ? " Zatím vidíte poslední známý stav." : ""));
+          if (source.readyState === EventSource.CLOSED) {
+            clearTimeout(retry);
+            retry = setTimeout(connect, 5000);
+          }
+        };
+      };
+      setNotice("Načítám turnaj…");
+      connect();
+      // Mobil spojení na pozadí ukončuje, po návratu na stránku se proto naváže nové.
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) connect(); });
+      window.addEventListener("online", connect);
+    }
+
+    /*QR-START*/
+    // QR kód v bajtovém režimu, úroveň opravy L, verze 1–40 (ISO/IEC 18004).
+    function qrMatrix(text) {
+      const ECC = [0, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30];
+      const BLOCKS = [0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8, 8, 9, 9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25];
+      const bytes = new TextEncoder().encode(text);
+      const rawBits = function (v) {
+        let bits = (16 * v + 128) * v + 64;
+        if (v >= 2) {
+          const align = Math.floor(v / 7) + 2;
+          bits -= (25 * align - 10) * align - 55;
+          if (v >= 7) bits -= 36;
+        }
+        return bits;
+      };
+      const dataCodewords = function (v) { return Math.floor(rawBits(v) / 8) - ECC[v] * BLOCKS[v]; };
+      let version = 1;
+      while (version <= 40 && 4 + (version < 10 ? 8 : 16) + bytes.length * 8 > dataCodewords(version) * 8) version++;
+      if (version > 40) throw new Error("Text je pro QR kód příliš dlouhý.");
+
+      const bits = [];
+      const append = function (value, length) { for (let i = length - 1; i >= 0; i--) bits.push(value >>> i & 1); };
+      append(4, 4);
+      append(bytes.length, version < 10 ? 8 : 16);
+      bytes.forEach(function (byte) { append(byte, 8); });
+      const capacity = dataCodewords(version) * 8;
+      append(0, Math.min(4, capacity - bits.length));
+      append(0, (8 - bits.length % 8) % 8);
+      for (let pad = 0xEC; bits.length < capacity; pad ^= 0xEC ^ 0x11) append(pad, 8);
+      const data = [];
+      for (let i = 0; i < bits.length; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(""), 2));
+
+      const multiply = function (x, y) {
+        let z = 0;
+        for (let i = 7; i >= 0; i--) { z = z << 1 ^ (z >>> 7) * 0x11D; z ^= (y >>> i & 1) * x; }
+        return z;
+      };
+      const degree = ECC[version];
+      const divisor = Array(degree - 1).fill(0).concat(1);
+      for (let i = 0, root = 1; i < degree; i++, root = multiply(root, 2)) {
+        for (let j = 0; j < degree; j++) {
+          divisor[j] = multiply(divisor[j], root);
+          if (j + 1 < degree) divisor[j] ^= divisor[j + 1];
+        }
+      }
+      const blockCount = BLOCKS[version];
+      const total = Math.floor(rawBits(version) / 8);
+      const shortBlocks = blockCount - total % blockCount;
+      const shortData = Math.floor(total / blockCount) - degree;
+      const blocks = [];
+      for (let i = 0, offset = 0; i < blockCount; i++) {
+        const length = shortData + (i < shortBlocks ? 0 : 1);
+        const part = data.slice(offset, offset + length);
+        offset += length;
+        const ecc = Array(degree).fill(0);
+        part.forEach(function (byte) {
+          const factor = byte ^ ecc.shift();
+          ecc.push(0);
+          divisor.forEach(function (value, j) { ecc[j] ^= multiply(value, factor); });
+        });
+        blocks.push({ data: part, ecc: ecc });
+      }
+      const codewords = [];
+      for (let i = 0; i <= shortData; i++) blocks.forEach(function (block) { if (i < block.data.length) codewords.push(block.data[i]); });
+      for (let i = 0; i < degree; i++) blocks.forEach(function (block) { codewords.push(block.ecc[i]); });
+
+      const size = version * 4 + 17;
+      const grid = Array.from({ length: size }, function () { return Array(size).fill(0); });
+      const fixed = Array.from({ length: size }, function () { return Array(size).fill(false); });
+      const set = function (x, y, dark) { grid[y][x] = dark ? 1 : 0; fixed[y][x] = true; };
+      for (let i = 0; i < size; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+      [[3, 3], [size - 4, 3], [3, size - 4]].forEach(function (center) {
+        for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+          const x = center[0] + dx, y = center[1] + dy, distance = Math.max(Math.abs(dx), Math.abs(dy));
+          if (x >= 0 && x < size && y >= 0 && y < size) set(x, y, distance !== 2 && distance !== 4);
+        }
+      });
+      if (version > 1) {
+        const count = Math.floor(version / 7) + 2;
+        const step = version === 32 ? 26 : Math.ceil((version * 4 + 4) / (count * 2 - 2)) * 2;
+        const positions = [6];
+        for (let position = size - 7; positions.length < count; position -= step) positions.splice(1, 0, position);
+        positions.forEach(function (x, i) {
+          positions.forEach(function (y, j) {
+            if (i === 0 && j === 0 || i === 0 && j === count - 1 || i === count - 1 && j === 0) return;
+            for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(x + dx, y + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+          });
+        });
+      }
+      const drawFormat = function (mask) {
+        const value = 1 << 3 | mask;
+        let rem = value;
+        for (let i = 0; i < 10; i++) rem = rem << 1 ^ (rem >>> 9) * 0x537;
+        const format = (value << 10 | rem) ^ 0x5412;
+        const bit = function (i) { return format >>> i & 1; };
+        for (let i = 0; i <= 5; i++) set(8, i, bit(i));
+        set(8, 7, bit(6)); set(8, 8, bit(7)); set(7, 8, bit(8));
+        for (let i = 9; i < 15; i++) set(14 - i, 8, bit(i));
+        for (let i = 0; i < 8; i++) set(size - 1 - i, 8, bit(i));
+        for (let i = 8; i < 15; i++) set(8, size - 15 + i, bit(i));
+        set(8, size - 8, 1);
+      };
+      drawFormat(0);
+      if (version >= 7) {
+        let rem = version;
+        for (let i = 0; i < 12; i++) rem = rem << 1 ^ (rem >>> 11) * 0x1F25;
+        const info = version << 12 | rem;
+        for (let i = 0; i < 18; i++) {
+          const a = size - 11 + i % 3, b = Math.floor(i / 3);
+          set(a, b, info >>> i & 1);
+          set(b, a, info >>> i & 1);
+        }
+      }
+      let index = 0;
+      for (let right = size - 1; right >= 1; right -= 2) {
+        if (right === 6) right = 5;
+        for (let vertical = 0; vertical < size; vertical++) for (let j = 0; j < 2; j++) {
+          const x = right - j;
+          const y = (right + 1 & 2) === 0 ? size - 1 - vertical : vertical;
+          if (!fixed[y][x] && index < codewords.length * 8) {
+            grid[y][x] = codewords[index >>> 3] >>> 7 - (index & 7) & 1;
+            index++;
+          }
+        }
+      }
+      const masks = [
+        function (x, y) { return (x + y) % 2; }, function (x, y) { return y % 2; }, function (x) { return x % 3; },
+        function (x, y) { return (x + y) % 3; }, function (x, y) { return (Math.floor(x / 3) + Math.floor(y / 2)) % 2; },
+        function (x, y) { return x * y % 2 + x * y % 3; }, function (x, y) { return (x * y % 2 + x * y % 3) % 2; },
+        function (x, y) { return ((x + y) % 2 + x * y % 3) % 2; }
+      ];
+      const applyMask = function (mask) {
+        for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!fixed[y][x] && masks[mask](x, y) === 0) grid[y][x] ^= 1;
+      };
+      // Zjednodušené hodnocení masky: dlouhé řady, plochy 2×2 a poměr tmavých bodů.
+      const penalty = function () {
+        let score = 0, dark = 0;
+        for (let a = 0; a < size; a++) for (let axis = 0; axis < 2; axis++) {
+          for (let b = 0, run = 0, last = -1; b < size; b++) {
+            const value = axis ? grid[b][a] : grid[a][b];
+            run = value === last ? run + 1 : 1;
+            last = value;
+            if (run === 5) score += 3; else if (run > 5) score++;
+          }
+        }
+        for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+          dark += grid[y][x];
+          if (x && y && grid[y][x] === grid[y - 1][x] && grid[y][x] === grid[y][x - 1] && grid[y][x] === grid[y - 1][x - 1]) score += 3;
+        }
+        return score + Math.floor(Math.abs(dark / (size * size) - .5) * 20) * 10;
+      };
+      let best = 0, bestScore = Infinity;
+      for (let mask = 0; mask < 8; mask++) {
+        drawFormat(mask);
+        applyMask(mask);
+        const score = penalty();
+        if (score < bestScore) { bestScore = score; best = mask; }
+        applyMask(mask);
+      }
+      drawFormat(best);
+      applyMask(best);
+      return grid;
+    }
+    /*QR-END*/
+
+    function qrSvg(text) {
+      const grid = qrMatrix(text);
+      const size = grid.length + 8;
+      const path = grid.map(function (row, y) {
+        return row.map(function (dark, x) { return dark ? "M" + (x + 4) + " " + (y + 4) + "h1v1h-1z" : ""; }).join("");
+      }).join("");
+      return '<svg viewBox="0 0 ' + size + ' ' + size + '" shape-rendering="crispEdges" role="img" aria-label="QR kód s průběhem turnaje"><path fill="#fff" d="M0 0h' + size + 'v' + size + 'h-' + size + 'z"/><path fill="#000" d="' + path + '"/></svg>';
+    }
+
+
     /* ---------- vykreslení a události ---------- */
 
     function render() {
       const format = S ? S.format : setup.format;
       $("title").textContent = format ? FORMATS[format].name : "";
       $("title").classList.toggle("hidden", !format);
-      if (!S) { $("app").innerHTML = setupView(); return; }
-      const tabs = [["rounds", "Kola"], ["table", "Pořadí"], ["manage", "Správa"]];
-      $("app").innerHTML = "<div class='tabs' role='tablist'>" + tabs.map(([id, text]) => "<button role='tab' data-act='tab' data-id='" + id + "' aria-selected='" + (id === tab) + "'>" + text + "</button>").join("") + "</div>" +
+      if (!S) { $("app").innerHTML = viewer ? "" : setupView(); return; }
+      const tabs = [["rounds", "Kola"], ["table", "Pořadí"], ["manage", "Správa"]].slice(0, viewer ? 2 : 3);
+      $("app").innerHTML = (viewer ? "" : "<div class='share'><button class='btn wide' data-act='qr'>QR kód pro kamarády</button><p class='muted' data-live>" + liveStatus + "</p></div>") +
+        "<div class='tabs' role='tablist' style='grid-template-columns:repeat(" + tabs.length + ",1fr)'>" + tabs.map(([id, text]) => "<button role='tab' data-act='tab' data-id='" + id + "' aria-selected='" + (id === tab) + "'>" + text + "</button>").join("") + "</div>" +
         (tab === "rounds" ? roundsView() : tab === "table" ? tableView() : manageView());
       const pill = document.querySelector(".pills [aria-current='true']");
       if (pill) pill.parentElement.scrollLeft = pill.offsetLeft - pill.parentElement.clientWidth / 2;
@@ -593,6 +936,8 @@
         render();
       },
       share: share,
+      qr: openQr,
+      "share-link": shareLink,
       again() { if (window.confirm("Založit nový turnaj se stejnými hráči? Výsledky tohoto turnaje se smažou.")) newSetup(); },
       reshuffle() { drawAll(); save(); show("rounds", 0); toast("Turnaj je znovu rozlosovaný."); },
       finish: finishNow,
@@ -631,7 +976,9 @@
       t.value = S.units[u][i];
     });
 
-    try {
+    const live = /^#l=([0-9a-v]{20})$/.exec(location.hash);
+    if (live) watchLive(live[1]);
+    else try {
       const saved = JSON.parse(localStorage.getItem(KEY));
       if (saved) {
         setup = Object.assign(blankSetup(), saved.setup);
@@ -648,6 +995,9 @@
       toast("Uložený turnaj se nepodařilo načíst.");
     }
     render();
+    sendLive(0);
+    window.addEventListener("online", () => { if (liveDirty) sendLive(0); });
+    window.addEventListener("hashchange", () => location.reload());
   }());
 
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {

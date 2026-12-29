@@ -1,7 +1,7 @@
 // Service worker: aplikace funguje i bez připojení.
 // Při změně souborů zvyšte číslo verze, aby se stará cache smazala.
 const PREFIX = "padel-formaty-";
-const CACHE = PREFIX + "v1";
+const CACHE = PREFIX + "v2";
 const ASSETS = [
   "./",
   "./index.html",
